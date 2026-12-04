@@ -1,48 +1,60 @@
 `timescale 1ns / 1ps
+
 //////////////////////////////////////////////////////////////////////////////////
-// Design Name: MIPS 32-bits
-// Module Name: memory
-// 
-// Description: 
-// This module is a random access memory (RAM) 64Kb module.
+// Design Name : MIPS 32-bit
+// Module Name : memory
 //
-// Dependencies: 
-// - None -
+// Description : Parameterized 32-bit RAM module with synchronous write
+//               and asynchronous read.
 //
-// Author: Or Ben-Gal
-// 
+// Parameters  : ADDR_WIDTH - Memory address width (default: 8 bits)
+//
+// Inputs      : clk            - Clock signal
+//               reset          - Disables memory access when asserted
+//               access_address - 32-bit memory address
+//               read_enable    - Enables memory read
+//               write_enable   - Enables memory write
+//               write_data     - 32-bit data to write
+//
+// Outputs     : read_data      - 32-bit memory read output
+//
+// Dependencies: None
+// Author      : Or Ben-Gal
 //////////////////////////////////////////////////////////////////////////////////
 
-module memory(clk, reset, access_address, read_enable, write_enable, write_data, read_data);
+module memory #(
+    parameter ADDR_WIDTH = 8
+)(
+    input  wire        clk,
+    input  wire        reset,
+    input  wire [31:0] access_address,
+    input  wire        read_enable,
+    input  wire        write_enable,
+    input  wire [31:0] write_data,
     
-    input clk, reset;
-    input [31:0] access_address; 
-    input read_enable, write_enable; 
-    input [31:0] write_data;
+    output wire [31:0] read_data
+);
+    // --- Memory Configuration ---
+    localparam DEPTH = 1 << ADDR_WIDTH;
 
-    output [31:0] read_data;
+    reg [31:0] mem_array [0:DEPTH-1];
 
-    /* Data memory - word size : 32 bit (4 byte), memory depth : 65,536 words (2^16), memory volume : 64Kb (8KB) */
-    reg [31:0] mem_array [65535:0];
+    // --- Address Decoding ---
+    wire [ADDR_WIDTH-1:0] addr;
+    wire                  valid_addr;
+    
+    assign addr       = access_address[ADDR_WIDTH-1:0];
+    assign valid_addr = (access_address < DEPTH);
 
-    reg [15:0] addr;
-    reg [31:0] read_reg;
-
-    integer m;
-
-    always @ (posedge clk or posedge reset) begin
-        addr = access_address[15:0];
-
-        if (reset) begin
-             for (m = 0; m < 65535; m = m + 1) begin 
-                mem_array[m] <= 32'b0;
-            end
-        end
-        else begin
-            if (write_enable) begin 
-                mem_array[addr] <= write_data;
-            end 
-        end
+    // --- Synchronous Write ---
+    always @(posedge clk) begin
+        if (write_enable && !reset && valid_addr)
+            mem_array[addr] <= write_data;
     end
-    assign read_data = (read_enable)? mem_array[addr] : 32'b0;
+
+    // --- Asynchronous Read ---
+    assign read_data = (read_enable && !reset && valid_addr) 
+                     ? mem_array[addr] 
+                     : 32'b0;
+
 endmodule

@@ -1,30 +1,28 @@
+
 `timescale 1ns / 1ps
+
 //////////////////////////////////////////////////////////////////////////////////
-// Design Name: MIPS 32-bits
-// Module Name: sign_extend 
+// Design Name : MIPS 32-bit
+// Module Name : sign_extend
 //
-// Description: 
-// This module get a 16-bit number and extend the MSB to 32-bit number.
+// Description : Extends a 16-bit value to 32 bits by replicating
+//               the sign bit (MSB).
 //
-// Dependencies: 
-// - None -
+// Inputs      : src          - 16-bit input value
 //
-// Author: Or Ben-Gal
-// 
+// Outputs     : src_extended - 32-bit sign-extended value
+//
+// Dependencies: None
+// Author      : Or Ben-Gal
 //////////////////////////////////////////////////////////////////////////////////
 
-module sign_extend(src, src_extended);
+module sign_extend (
+    input  wire [15:0] src,
 
-input signed [15:0] src;
+    output wire [31:0] src_extended
+);
 
-output [31:0] src_extended;
+// --- Sign Extension ---
+assign src_extended = {{16{src[15]}}, src};
 
-reg signed [31:0] extended;
-
-always@(src) begin
-    
-    extended <= {{16{src[15]}} ,src};
-end
-
-assign src_extended = extended;
 endmodule

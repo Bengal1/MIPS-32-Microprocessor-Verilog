@@ -1,30 +1,37 @@
 `timescale 1ns / 1ps
+
 //////////////////////////////////////////////////////////////////////////////////
-// Design Name: MIPS 32-bits
-// Module Name: program_counter
-// 
-// Description: 
-// This module is the program counter environment of the micro-processor.
+// Design Name : MIPS 32-bit
+// Module Name : program_counter
 //
-// Dependencies: 
-// - None -
+// Description : Program Counter (PC) of the MIPS processor.
+//               Stores and updates the address of the current instruction.
 //
-// Author: Or Ben-Gal
-// 
+// Inputs      : clk        - Clock signal
+//               reset      - Asynchronous reset
+//               PCSrc      - Selects sequential or target address
+//               setAddress - Target address for jump/branch
+//
+// Outputs     : current_pc - Current program counter value
+//
+// Dependencies: None
+// Author      : Or Ben-Gal
 //////////////////////////////////////////////////////////////////////////////////
 
-module program_counter (clk, reset, PCSrc, setAddress, current_pc);
-
-input clk;
-input reset;
-input PCSrc;
-input [31:0] setAddress;
-
-output [31:0] current_pc;
+module program_counter (
+    input  wire        clk,
+    input  wire        reset,
+    input  wire        PCSrc,
+    input  wire [31:0] setAddress,
     
+    output wire [31:0] current_pc
+);
+
+// --- Internal Signals ---    
 reg [31:0] PC;
 
-always @ (posedge clk or posedge reset) begin 
+// --- Program Counter Update ---
+always @(posedge clk or posedge reset) begin 
     if (reset) begin 
         PC <= 32'b0;
     end
@@ -32,10 +39,11 @@ always @ (posedge clk or posedge reset) begin
         PC <= setAddress;
     end
     else begin 
-        PC <= PC + 1;
+        PC <= PC + 32'd1;
     end
 end
 
+// --- Output Assignment ---
 assign current_pc = PC;
 
 endmodule

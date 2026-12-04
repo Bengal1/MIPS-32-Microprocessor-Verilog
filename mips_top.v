@@ -1,17 +1,22 @@
 `timescale 1ns / 1ps
+
 //////////////////////////////////////////////////////////////////////////////////
-// Design Name: MIPS 32-bits
-// Module Name: mips_top
-// 
-// Description: 
-// This module is the micro-processor's top. 
-// 
-// Dependencies: 
-// memory.v, program_counter.v, register_file.v, ALU.v, sign_extend.v, control.v
-// 
-// Author: Or Ben-Gal
-// 
+// Design Name : MIPS 32-bit
+// Module Name : mips_top
+//
+// Description : Top-level module of the MIPS processor.
+//               Connects instruction fetch, decode, execution,
+//               memory access, and write-back logic.
+//
+// Inputs      : clk   - Clock signal
+//               reset - Processor reset
+//
+// Dependencies: program_counter.v, memory.v, control.v,
+//               register_file.v, sign_extend.v, ALU.v
+//
+// Author      : Or Ben-Gal
 //////////////////////////////////////////////////////////////////////////////////
+
 `include "src/program_counter.v"
 `include "src/memory.v"
 `include "src/control.v"
@@ -19,77 +24,170 @@
 `include "src/sign_extend.v"
 `include "src/ALU.v"
 
- // R-Type
+// --- Instruction Fields ---
 `define opcode      instruction_register[31:26]
 `define rs          instruction_register[25:21]
 `define rt          instruction_register[20:16]
+
+// R-type
 `define rd          instruction_register[15:11]
 `define shamt       instruction_register[10:6]
 `define funct       instruction_register[5:0]
-// I-Type
+
+// I-type
 `define immediate   instruction_register[15:0]
-// J-Type
+
+// J-type
 `define address     instruction_register[25:0]
 
 
-module mips_top (clk, reset);
+module mips_top (
+    input wire clk,
+    input wire reset
+);
 
-input clk, reset;
-
-/*--- IF ---*/
+// --- Instruction Fetch (IF) ---
 wire [31:0] current_pc;
 wire [31:0] instruction_register;
-
-wire PCSrc;
 wire [31:0] setAddress;
+wire        PCSrc;
 
-program_counter pc0 (clk, reset, PCSrc, setAddress, current_pc); 
+program_counter pc0 (
+    .clk       (clk),
+    .reset     (reset),
+    .PCSrc     (PCSrc),
+    .setAddress(setAddress),
+    .current_pc(current_pc)
+); 
 
-memory instruction_memory0 (clk, reset, current_pc, 1'b1, 1'b0, 32'b0, instruction_register);
+memory instruction_memory0 (
+    .clk            (clk),
+    .reset          (reset),
+    .access_address (current_pc),
+    .read_enable    (1'b1),
+    .write_enable   (1'b0),
+    .write_data     (32'b0),
+    .read_data     (instruction_register)
+);
 
-/*--- ID ---*/
-wire DstReg, ALUSrcB, RegWrite, MemtoReg, MemWrite, Jump, Branch, shamtFlag, JumpReg;
-wire [5:0] ALUOp, op;
-wire [4:0] WriteRegister;
+// --- Instruction Decode (ID) ---
+wire        DstReg, ALUSrcB, RegWrite, MemtoReg, MemWrite;
+wire        Jump, Branch, shamtFlag, JumpReg;
+wire [5:0]  ALUOp, op;
+wire [4:0]  WriteRegister;
+
 wire [31:0] regA_data;
 wire [31:0] regB_data;
 wire [31:0] write_data;
 
 assign op = (instruction_register)? `opcode : 6'b111111;
 
-control ctrl0 (clk, op, `funct, DstReg, ALUSrcB, RegWrite, MemtoReg, 
-MemWrite, Jump, Branch, shamtFlag, JumpReg, ALUOp);
+control ctrl0 (
+    .Opcode    (op),
+    .funct     (`funct),
+    .DstReg    (DstReg),
+    .ALUSrcB   (ALUSrcB),
+    .RegWrite  (RegWrite),
+    .MemtoReg  (MemtoReg),
+    .MemWrite  (MemWrite),
+    .Jump      (Jump),
+    .Branch    (Branch),
+    .shamtFlag (shamtFlag),
+    .JumpReg   (JumpReg),
+    .ALUOp     (ALUOp)
+);
 
-assign WriteRegister = (Jump | Branch)? 5'b11111 : (DstReg)? `rt : `rd; //select WriteReg: r31/rt/rd
+// Destination register selection
+assign WriteRegister = (Jump | Branch) ? 5'b11111 :
+                       (DstReg)        ? `rt :
+                                         `rd;
 
-register_file gpr0 (clk, reset, `rs, `rt, WriteRegister, write_data, RegWrite, regA_data, regB_data);
+register_file gpr0 (
+    .clk          (clk),
+    .reset        (reset),
+    .read_reg1    (`rs),
+    .read_reg2    (`rt),
+    .write_reg    (WriteRegister),
+    .write_data   (write_data),
+    .write_enable (RegWrite),
+    .read_data1   (regA_data),
+    .read_data2   (regB_data)
+);
 
-/*--- EX ---*/
-wire BranchCondition;
-wire carry, zero, sign;
+// --- Execute (EX) ---
+wire        BranchCondition;
+wire        carry, zero, sign;
+wire        ZeroExtend;
+
 wire [31:0] imm_extended;
+wire [31:0] alu_immediate;
 wire [31:0] regA_data_ex;
 wire [31:0] regB_data_ex;
 wire [31:0] alu_result;
 
-sign_extend sign_e0 (`immediate, imm_extended);
+sign_extend sign_e0 (
+    .src          (`immediate),
+    .src_extended (imm_extended)
+);
 
-//set regA & regB
-assign regA_data_ex = (shamtFlag)? regB_data : regA_data;
-assign regB_data_ex = (shamtFlag)? {27'b0, `shamt} : (ALUSrcB)? imm_extended : regB_data;
+// Immediate extension selection
+assign ZeroExtend =
+    (`opcode == 6'b001100) ||  // ANDI
+    (`opcode == 6'b001101) ||  // ORI
+    (`opcode == 6'b001110);    // XORI
 
-ALU alu0 (ALUOp, regA_data_ex, regB_data_ex, alu_result, carry, zero, sign);
+assign alu_immediate = ZeroExtend
+                     ? {16'b0, `immediate}
+                     : imm_extended;
 
+// ALU operand selection
+assign regA_data_ex = (shamtFlag) ? regB_data 
+                                  : regA_data;
+assign regB_data_ex = (shamtFlag)? {27'b0, `shamt} : 
+                      (ALUSrcB)? alu_immediate : 
+                      regB_data;
+
+ALU alu0 (
+    .operation (ALUOp),
+    .operandA  (regA_data_ex),
+    .operandB  (regB_data_ex),
+    .result    (alu_result),
+    .carry     (carry),
+    .zero      (zero),
+    .sign      (sign)
+);
+
+// Branch condition evaluation
 assign BranchCondition = Branch & (zero ^ instruction_register[26]);
 
-/*--- MEM ---*/
+//--- Memory Access (MEM) ---
 wire [31:0] MemReadData;
 
-memory data_memory0 (clk, reset, regA_data_ex, MemtoReg, MemWrite, regB_data_ex, MemReadData);
+memory data_memory0 (
+    .clk            (clk),
+    .reset          (reset),
+    .access_address (alu_result),
+    .read_enable    (MemtoReg),
+    .write_enable   (MemWrite),
+    .write_data     (regB_data),
+    .read_data      (MemReadData)
+);                      
 
-/*--- WB ---*/ 
-assign PCSrc = (Jump | BranchCondition | JumpReg)? 1'b1 : 1'b0;
-assign write_data = (Jump | BranchCondition | JumpReg)? current_pc + 1 : (MemtoReg)? MemReadData : alu_result;
-assign setAddress = (BranchCondition)? imm_extended : (Jump)? {current_pc[31:26], `address} : (JumpReg)? alu_result: current_pc + 1; 
+
+// --- Write Back (WB) ---
+
+// Program counter source selection
+assign PCSrc = (Jump | BranchCondition | JumpReg) ? 1'b1 : 1'b0;
+
+// Register write-back data selection
+assign write_data = (Jump | BranchCondition | JumpReg) ? current_pc + 1 :
+                    (MemtoReg)                         ? MemReadData :
+                                                         alu_result;
+
+// Next program counter address
+assign setAddress = (BranchCondition) ? imm_extended :
+                    (Jump)            ? {current_pc[31:26], `address} :
+                    (JumpReg)         ? alu_result :
+                                        current_pc + 1;
 
 endmodule

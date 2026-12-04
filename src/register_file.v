@@ -1,70 +1,57 @@
 `timescale 1ns / 1ps
+
 //////////////////////////////////////////////////////////////////////////////////
-// Design Name: MIPS 32-bits
-// Module Name: register_file
+// Design Name : MIPS 32-bit
+// Module Name : register_file
 //
-// Description: 
-// This module is the registers enviroenvironment of the micro-processor.
-// 
-// Dependencies: 
-// - None -
+// Description : 32 general-purpose registers, each 32 bits wide.
+//               Supports two asynchronous reads and one synchronous write.
 //
-// Author: Or Ben-Gal
-// 
+// Inputs      : clk          - Clock signal
+//               reset        - Synchronous reset
+//               read_reg1    - First source register address
+//               read_reg2    - Second source register address
+//               write_reg    - Destination register address
+//               write_data   - Data to write
+//               write_enable - Enables register write
+//
+// Outputs     : read_data1   - First source register value
+//               read_data2   - Second source register value
+//
+// Dependencies: None
+// Author      : Or Ben-Gal
 //////////////////////////////////////////////////////////////////////////////////
 
-/* register file - 32 registers of 32-bit each
-    GPR[0]     | $0      | zero (==0), 
-    GPR[1]     | $at     | Assembler temporary, 
-    GPR[2:3]   | $v0-$v1 | Function return value, 
-    GPR[4:7]   | $a0-$a3 | Function parameters,
-    GPR[8:15]  | $t0-$t7 | Function temporary values,
-    GPR[16:23] | $s0-$s7 | Saved registers across function calls,
-    GPR[24:25] | $t8-$t9 | Function temporary values,
-    GPR[26:27] | $k0-$k1 | Reserved for interrupt handler,
-    GPR[28]    | $gp     | Global pointer,
-    GPR[29]    | $sp     | Stack Pointer,
-    GPR[30]    | $s8     | Saved register across function calls,
-    GPR[31]    | $ra     | Return address from function call. 
-*/
+module register_file (
+    input  wire        clk,
+    input  wire        reset,
+    input  wire [4:0]  read_reg1,
+    input  wire [4:0]  read_reg2,
+    input  wire [4:0]  write_reg,
+    input  wire [31:0] write_data,
+    input  wire        write_enable,
+    
+    output wire [31:0] read_data1,
+    output wire [31:0] read_data2
+);
 
-module register_file(clk, reset, read_reg1, read_reg2, write_reg, write_data, write_enable, read_data1, read_data2);
-
-    input clk;
-    input reset;
-    //read registers (sources)
-    input [4:0] read_reg1;
-    input [4:0] read_reg2;
-    //write signals: data & control
-    input [4:0] write_reg;
-    input [31:0] write_data;
-    input write_enable;
-    //read registers content
-    output [31:0] read_data1; 
-    output [31:0] read_data2; 
-
-    //registers array
+    // --- Register Array ---
     reg [31:0] registers [31:0];
-
-    /* read source registers content*/
-    assign read_data1 = (read_reg1 == 5'b0) ? 32'b0 : registers[read_reg1];
-    assign read_data2 = (read_reg2 == 5'b0) ? 32'b0 : registers[read_reg2];
 
     integer r;
 
-    always @ (posedge clk /*or posedge reset*/) begin
-        if(reset) begin
-            for(r = 0; r<32; r=r+1) begin 
-                registers[r]<=32'b0;
-            end
+    // --- Asynchronous Read ---
+    assign read_data1 = (read_reg1 == 5'b0) ? 32'b0 : registers[read_reg1];
+    assign read_data2 = (read_reg2 == 5'b0) ? 32'b0 : registers[read_reg2];
+
+    // --- Synchronous Write and Reset ---
+    always @ (posedge clk) begin
+        if (reset) begin
+            for (r = 0; r < 32; r = r + 1) 
+                registers[r] <= 32'b0;
         end
-        else begin
-            if (write_enable) begin    //write to register operation
-                    registers[write_reg] <= (write_reg == 5'b0)? 32'b0 : write_data;
-            end
-            else begin                 //when possible make sure R0 == 0;
-                    registers[0] <= 32'b0;
-            end
+        else if (write_enable && (write_reg != 5'b0)) begin
+            registers[write_reg] <= write_data;
         end
     end
 

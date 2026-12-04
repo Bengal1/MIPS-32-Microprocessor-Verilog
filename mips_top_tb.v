@@ -25,6 +25,9 @@ always #5 clk = ~clk;
 integer f,i;
 
 initial begin
+    $dumpfile("build/mips_wave.vcd");
+    $dumpvars(0, mips_top_tb);
+    
     $monitor({"--------------------------------------------------",
     "\ntime : %0t, reset: %b\nPC : %32b\nIR : %32b\n", 
     "Control - ALUOp: %b, DstReg: %b, RegWrite: %b, ALUSrcB: %b, ",
@@ -64,15 +67,23 @@ initial begin
     end
     $fclose(f);
 
+    
     reset = 1'b1;
     #20;
+
+    /* jumping_jacks test - jump operations (j, jal, jr, jalr) */
+    $readmemb("Programs/jumping_jacks.mem",
+            DUT.instruction_memory0.mem_array, 0, 32);
+
     reset = 1'b0;
 
-    /*jumping_jacks test - jump operations (j, jal, jr, jalr)*/
-    $readmemb("Programs/jumping_jacks.mem", DUT.instruction_memory0.mem_array, 0, 30);
+    // Wait for program completion
+    wait (DUT.current_pc == 32);
     #600;
-    f = $fopen("jumping_jacks-memory_image.txt","w");
-    $fwrite(f,"%b\n",DUT.data_memory0.mem_array[0]);
+
+    // Save result
+    f = $fopen("jumping_jacks-memory_image.txt", "w");
+    $fwrite(f, "%b\n", DUT.data_memory0.mem_array[0]);
     $fclose(f);
 
     $finish;
