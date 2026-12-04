@@ -1,91 +1,216 @@
 `timescale 1ns / 1ps
-//////////////////////////////////////////////////////////////////////////////////
-// Design Name: MIPS 32-bits
-// Module Name: mips_top_tb
-// 
-// Description: 
-// 
-// Dependencies: 
-// mips_top.v
-// (memory.v, program_counter.v, register_file.v, ALU.v, sign_extend.v, control.v)
+
+////////////////////////////////////////////////////////////////////////////////
+// Design Name : MIPS-32
+// Module Name : mips_top_tb
+// Author      : Or Ben-Gal
 //
-// Author: Or Ben-Gal
-// 
-//////////////////////////////////////////////////////////////////////////////////
+// Description:
+//     Top-level testbench for the MIPS-32 processor.
+//     Verifies arithmetic, logical, memory, branch, and jump operations.
+//
+// Dependencies:
+//     mips_top.v
+//     src/memory.v
+//     src/program_counter.v
+//     src/register_file.v
+//     src/ALU.v
+//     src/sign_extend.v
+//     src/control.v
+////////////////////////////////////////////////////////////////////////////////
+
 `include "mips_top.v"
 
 module mips_top_tb;
 
-reg clk = 0, reset = 0;
+    // =========================================================================
+    // Signal Declarations
+    // =========================================================================
 
-mips_top DUT(.clk(clk), .reset(reset));
+    reg clk   = 1'b0;
+    reg reset = 1'b0;
 
-always #5 clk = ~clk;
+    integer f;
+    integer i;
 
-integer f,i;
+    // =========================================================================
+    // Device Under Test
+    // =========================================================================
 
-initial begin
-    $dumpfile("build/mips_wave.vcd");
-    $dumpvars(0, mips_top_tb);
-    
-    $monitor({"--------------------------------------------------",
-    "\ntime : %0t, reset: %b\nPC : %32b\nIR : %32b\n", 
-    "Control - ALUOp: %b, DstReg: %b, RegWrite: %b, ALUSrcB: %b, ",
-    "BranchTaken: %b, Jump: %b, MemtoReg: %b, MemWrite: %b, JumpReg: %b\n",
-    "Reg A = %b , Reg B = %b\nALU result: %b, immediate: %b\n",
-    "write data = %32b, PCSrc: %b, setAddress: %b, MemReadData: %b"}, 
-    $time, DUT.reset, DUT.current_pc, DUT.instruction_register,  
-    DUT.ALUOp, DUT.DstReg, DUT.RegWrite, DUT.ALUSrcB, 
-    DUT.BranchCondition, DUT.Jump, DUT.MemtoReg, DUT.MemWrite, DUT.JumpReg, 
-    DUT.regA_data_ex, DUT.regB_data_ex,
-    DUT.alu_result, DUT.imm_extended,
-    DUT.write_data, DUT.PCSrc, DUT.setAddress, DUT.MemReadData);
-    
-    reset = 1'b1;
-    #20;
-    reset = 1'b0;
+    mips_top DUT (
+        .clk   (clk),
+        .reset (reset)
+    );
 
-    /*countdown10 test - loop (addi, sub, sw, lw, beq, bne)*/
-    $readmemb("Programs/countdown10.mem", DUT.instruction_memory0.mem_array, 0, 9);
-    #500;
-    f = $fopen("countdown10-memory_image.txt","w");
-    for(i = 0; i < 11; i = i + 1)begin 
-        $fwrite(f,"%b\n",DUT.data_memory0.mem_array[i]);
+    // =========================================================================
+    // Clock Generation
+    // =========================================================================
+
+    always #5 clk = ~clk;
+
+    // =========================================================================
+    // Simulation
+    // =========================================================================
+
+    initial begin
+
+        // ---------------------------------------------------------------------
+        // Waveform Configuration
+        // ---------------------------------------------------------------------
+
+        $dumpfile("build/mips_wave.vcd");
+        $dumpvars(0, mips_top_tb);
+
+        // ---------------------------------------------------------------------
+        // Signal Monitoring
+        // ---------------------------------------------------------------------
+
+        $monitor({
+            "\n============================================================\n",
+            " Time: %0t | Reset: %b\n",
+            "============================================================\n",
+
+            "\n[Instruction Fetch]\n",
+            " PC              : %032b\n",
+            " Instruction     : %032b\n",
+
+            "\n[Control Signals]\n",
+            " ALUOp           : %b\n",
+            " DstReg          : %b\n",
+            " RegWrite        : %b\n",
+            " ALUSrcB         : %b\n",
+            " BranchTaken     : %b\n",
+            " Jump            : %b\n",
+            " MemtoReg        : %b\n",
+            " MemWrite        : %b\n",
+            " JumpReg         : %b\n",
+
+            "\n[Execution]\n",
+            " Register A      : %032b\n",
+            " Register B      : %032b\n",
+            " ALU Result      : %032b\n",
+            " Immediate       : %032b\n",
+
+            "\n[Memory and Writeback]\n",
+            " Write Data      : %032b\n",
+            " Memory Read     : %032b\n",
+
+            "\n[Next PC]\n",
+            " PCSrc           : %b\n",
+            " Set Address     : %032b\n",
+
+            "============================================================\n"
+        },
+            $time,
+            DUT.reset,
+
+            DUT.current_pc,
+            DUT.instruction_register,
+
+            DUT.ALUOp,
+            DUT.DstReg,
+            DUT.RegWrite,
+            DUT.ALUSrcB,
+            DUT.BranchCondition,
+            DUT.Jump,
+            DUT.MemtoReg,
+            DUT.MemWrite,
+            DUT.JumpReg,
+
+            DUT.regA_data_ex,
+            DUT.regB_data_ex,
+            DUT.alu_result,
+            DUT.imm_extended,
+
+            DUT.write_data,
+            DUT.MemReadData,
+
+            DUT.PCSrc,
+            DUT.setAddress
+        );
+
+        // ---------------------------------------------------------------------
+        // Test 1: Countdown
+        // Instructions: addi, sub, sw, lw, beq, bne
+        // ---------------------------------------------------------------------
+
+        reset = 1'b1;
+        #20;
+        reset = 1'b0;
+
+        $readmemb(
+            "Programs/countdown10.mem",
+            DUT.instruction_memory0.mem_array,
+            0, 9
+        );
+
+        #500;
+
+        f = $fopen("countdown10-memory_image.txt", "w");
+
+        for (i = 0; i < 11; i = i + 1) begin
+            $fwrite(f, "%b\n", DUT.data_memory0.mem_array[i]);
+        end
+
+        $fclose(f);
+
+        // ---------------------------------------------------------------------
+        // Test 2: ALU Operations
+        // Instructions: arithmetic, logical, and store operations
+        // ---------------------------------------------------------------------
+
+        reset = 1'b1;
+        #20;
+        reset = 1'b0;
+
+        $readmemb(
+            "Programs/alu_operations.mem",
+            DUT.instruction_memory0.mem_array,
+            0, 64
+        );
+
+        #650;
+
+        f = $fopen("alu_operations-memory_image.txt", "w");
+
+        for (i = 0; i < 22; i = i + 1) begin
+            $fwrite(f, "%b\n", DUT.data_memory0.mem_array[i]);
+        end
+
+        $fclose(f);
+
+        // ---------------------------------------------------------------------
+        // Test 3: Jumping Jacks
+        // Instructions: j, jal, jr, jalr
+        // ---------------------------------------------------------------------
+
+        reset = 1'b1;
+        #20;
+
+        $readmemb(
+            "Programs/jumping_jacks.mem",
+            DUT.instruction_memory0.mem_array,
+            0, 32
+        );
+
+        reset = 1'b0;
+
+        // Wait for program completion
+        wait (DUT.current_pc == 32);
+        #600;
+
+        f = $fopen("jumping_jacks-memory_image.txt", "w");
+
+        $fwrite(f, "%b\n", DUT.data_memory0.mem_array[0]);
+
+        $fclose(f);
+
+        // ---------------------------------------------------------------------
+        // End Simulation
+        // ---------------------------------------------------------------------
+
+        $finish;
+
     end
-    $fclose(f);
 
-    reset = 1'b1;
-    #20;
-    reset = 1'b0;
-
-    /*alu_op test - alu operations & sw operation*/
-    $readmemb("Programs/alu_operations.mem", DUT.instruction_memory0.mem_array, 0, 64);
-    #650;
-    f = $fopen("alu_operations-memory_image.txt","w");
-    for(i = 0; i < 22; i = i + 1)begin 
-        $fwrite(f,"%b\n",DUT.data_memory0.mem_array[i]);
-    end
-    $fclose(f);
-
-    
-    reset = 1'b1;
-    #20;
-
-    /* jumping_jacks test - jump operations (j, jal, jr, jalr) */
-    $readmemb("Programs/jumping_jacks.mem",
-            DUT.instruction_memory0.mem_array, 0, 32);
-
-    reset = 1'b0;
-
-    // Wait for program completion
-    wait (DUT.current_pc == 32);
-    #600;
-
-    // Save result
-    f = $fopen("jumping_jacks-memory_image.txt", "w");
-    $fwrite(f, "%b\n", DUT.data_memory0.mem_array[0]);
-    $fclose(f);
-
-    $finish;
-end
 endmodule

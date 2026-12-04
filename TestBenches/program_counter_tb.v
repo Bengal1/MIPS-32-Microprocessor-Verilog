@@ -1,68 +1,166 @@
 `timescale 1ns / 1ps
-//////////////////////////////////////////////////////////////////////////////////
-// Design Name: MIPS 32-bits
-// Module Name: program_counter_tb
+
+////////////////////////////////////////////////////////////////////////////////
+// Design Name : MIPS-32
+// Module Name : program_counter_tb
+// Author      : Or Ben-Gal
 //
-// Description: 
-// This module is a testbench for program counter module.
+// Description:
+//     Testbench for the Program Counter (PC) module.
+//     Tests reset behavior, sequential address progression,
+//     explicit address loading, and PC source switching.
 //
-// Dependencies: 
-// program_counter.v
-//
-// Author: Or Ben-Gal
-// 
-//////////////////////////////////////////////////////////////////////////////////
+// Dependencies:
+//     src/program_counter.v
+////////////////////////////////////////////////////////////////////////////////
+
 `include "src/program_counter.v"
 
 module program_counter_tb;
 
-reg clk = 0, reset, src;
-reg [31:0] address_in;
+    // =========================================================================
+    // Signal Declarations
+    // =========================================================================
 
-wire [31:0] pc_out;
+    reg clk = 1'b0;
 
-program_counter DUT (.clk(clk), .reset(reset), .PCSrc(src), .setAddress(address_in), 
-.current_pc(pc_out));
+    reg reset;
+    reg src;
 
-always #5 clk = ~clk;
+    reg [31:0] address_in;
 
-initial begin
-    $monitor({"--------------------------------------------------",
-    "\ntime : %t\nreset : %b\nPCSrc : %b ; setAddress : %b\nPC : %b"}, 
-    $time, DUT.reset, DUT.PCSrc, DUT.setAddress, pc_out);
-    
-    reset = 1'b1;
-    #20;
-    reset = 1'b0;
-    #20;
-    reset = 1'b1;
-    #20;
-    reset = 1'b0;
-    #20;
+    wire [31:0] pc_out;
 
-    src = 1'b1; address_in = 32'b00000000000000000000000001000000;
-    #10;
-    src = 1'b0;
-    #100;
+    // =========================================================================
+    // Device Under Test
+    // =========================================================================
 
-    reset = 1'b1;
-    #10;
-    reset = 1'b0;
-    #100;
+    program_counter DUT (
+        .clk        (clk),
+        .reset      (reset),
+        .PCSrc      (src),
+        .setAddress (address_in),
+        .current_pc (pc_out)
+    );
 
-    src = 1'b1; address_in = 32'b0010000000000000000000000000000;
-    #10;
-    src = 1'b0;
-    #50;
+    // =========================================================================
+    // Clock Generation
+    // =========================================================================
 
-    address_in = 32'b0010000000000000000000000000000;
-    #5;
-    src = 1'b1; 
-    #10;
-    src = 1'b0;
-    #1000;
+    always #5 clk = ~clk;
 
-    $finish;
-end
+    // =========================================================================
+    // Simulation
+    // =========================================================================
+
+    initial begin
+
+        // ---------------------------------------------------------------------
+        // Signal Monitoring
+        // ---------------------------------------------------------------------
+
+        $monitor({
+            "\n============================================================\n",
+            " Time: %0t | Reset: %b\n",
+            "============================================================\n",
+
+            "\n[Program Counter Control]\n",
+            " PCSrc           : %b\n",
+            " Set Address     : %032b\n",
+
+            "\n[Program Counter Output]\n",
+            " Current PC      : %032b\n",
+            " Current PC (dec): %0d\n",
+
+            "============================================================\n"
+        },
+            $time,
+            DUT.reset,
+
+            DUT.PCSrc,
+            DUT.setAddress,
+
+            pc_out,
+            pc_out
+        );
+
+        // =====================================================================
+        // Test 1: Reset Behavior
+        // =====================================================================
+
+        $display("\n---------------- RESET BEHAVIOR ----------------");
+
+        reset = 1'b1;
+        #20;
+
+        reset = 1'b0;
+        #20;
+
+        reset = 1'b1;
+        #20;
+
+        reset = 1'b0;
+        #20;
+
+        // =====================================================================
+        // Test 2: Address Loading and Sequential Progression
+        // =====================================================================
+
+        $display("\n---------------- ADDRESS LOADING ----------------");
+
+        src        = 1'b1;
+        address_in = 32'b0000_0000_0000_0000_0000_0000_0100_0000;
+        #10;
+
+        src = 1'b0;
+        #100;
+
+        // =====================================================================
+        // Test 3: Reset After Sequential Progression
+        // =====================================================================
+
+        $display("\n---------------- RESET DURING EXECUTION ----------------");
+
+        reset = 1'b1;
+        #10;
+
+        reset = 1'b0;
+        #100;
+
+        // =====================================================================
+        // Test 4: Large Address Loading
+        // =====================================================================
+
+        $display("\n---------------- LARGE ADDRESS LOADING ----------------");
+
+        src        = 1'b1;
+        address_in = 32'b0001_0000_0000_0000_0000_0000_0000_0000;
+        #10;
+
+        src = 1'b0;
+        #50;
+
+        // =====================================================================
+        // Test 5: Delayed Address Loading
+        // =====================================================================
+
+        $display("\n---------------- DELAYED ADDRESS LOADING ----------------");
+
+        address_in = 32'b0001_0000_0000_0000_0000_0000_0000_0000;
+        #5;
+
+        src = 1'b1;
+        #10;
+
+        src = 1'b0;
+        #1000;
+
+        // ---------------------------------------------------------------------
+        // End Simulation
+        // ---------------------------------------------------------------------
+
+        $finish;
+
+    end
 
 endmodule
