@@ -1,0 +1,52 @@
+# Build directories
+build/
+out/
+tmp/
+
+# Simulation files
+*.vvp
+*.vcd
+*.fst
+*.lxt
+*.lxt2
+*.vpd
+
+# Generated memory images
+*-memory_image.txt
+
+# Synthesis outputs
+*.blif
+*.edif
+*.il
+*.yslog
+
+# Physical design outputs
+runs/
+*.gds
+*.def
+*.spef
+*.sdf
+*.odb
+
+# Logs and reports
+*.log
+*.rpt
+
+# Temporary and backup files
+*.tmp
+*.bak
+*.swp
+*~
+
+# VS Code local settings
+.vscode/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
