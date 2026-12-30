@@ -1,3 +1,4 @@
+
 `timescale 1ns / 1ps
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -30,6 +31,11 @@ module mips_top_tb;
     reg clk   = 1'b0;
     reg reset = 1'b0;
 
+    // Programming interface (disabled for existing tests)
+    reg        program_mode    = 1'b0;
+    reg [31:0] program_address = 32'b0;
+    reg [31:0] program_data    = 32'b0;
+
     integer f;
     integer i;
 
@@ -38,8 +44,11 @@ module mips_top_tb;
     // =========================================================================
 
     mips_top DUT (
-        .clk   (clk),
-        .reset (reset)
+        .clk            (clk),
+        .reset          (reset),
+        .program_mode   (program_mode),
+        .program_address(program_address),
+        .program_data   (program_data)
     );
 
     // =========================================================================
@@ -129,6 +138,7 @@ module mips_top_tb;
             DUT.setAddress
         );
 
+        
         // ---------------------------------------------------------------------
         // Test 1: Countdown
         // Instructions: addi, sub, sw, lw, beq, bne
@@ -143,6 +153,9 @@ module mips_top_tb;
             DUT.instruction_memory0.mem_array,
             0, 9
         );
+
+        // Wait for data memory initialization
+        wait (DUT.data_clear_busy === 1'b0);
 
         #500;
 
@@ -169,6 +182,9 @@ module mips_top_tb;
             0, 64
         );
 
+        // Wait for data memory initialization
+        wait (DUT.data_clear_busy === 1'b0);
+
         #650;
 
         f = $fopen("alu_operations-memory_image.txt", "w");
@@ -194,6 +210,9 @@ module mips_top_tb;
         );
 
         reset = 1'b0;
+
+        // Wait for data memory initialization
+        wait (DUT.data_clear_busy === 1'b0);
 
         // Wait for program completion
         wait (DUT.current_pc == 32);

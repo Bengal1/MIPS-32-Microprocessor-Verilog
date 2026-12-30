@@ -7,9 +7,15 @@
 // Description : Top-level module of the MIPS processor.
 //               Connects instruction fetch, decode, execution,
 //               memory access, and write-back logic.
+//               Supports external instruction memory programming
+//               and sequential data memory clearing.
 //
-// Inputs      : clk   - Clock signal
-//               reset - Processor reset
+// Inputs      : clk             - Clock signal
+//               reset           - Resets CPU and initiates data memory clearing
+//               program_mode    - Enables instruction memory programming
+//                                 and holds the CPU in reset
+//               program_address - Instruction memory write address
+//               program_data    - 32-bit instruction to write
 //
 // Dependencies: program_counter.v, memory.v, control.v,
 //               register_file.v, sign_extend.v, ALU.v
@@ -18,7 +24,7 @@
 //////////////////////////////////////////////////////////////////////////////////
 
 `include "src/program_counter.v"
-`include "src/memory.v"
+`include "src/dffram.v"
 `include "src/control.v"
 `include "src/register_file.v"
 `include "src/sign_extend.v"
@@ -42,8 +48,11 @@
 
 
 module mips_top (
-    input wire clk,
-    input wire reset
+    input wire        clk,
+    input wire        reset,
+    input wire        program_mode,
+    input wire [31:0] program_address,
+    input wire [31:0] program_data
 );
 
 // --- Instruction Fetch (IF) ---
@@ -52,22 +61,35 @@ wire [31:0] instruction_register;
 wire [31:0] setAddress;
 wire        PCSrc;
 
+wire data_clear_busy;
+wire cpu_reset = reset | program_mode | data_clear_busy;
+
 program_counter pc0 (
     .clk       (clk),
-    .reset     (reset),
+    .reset     (cpu_reset),
     .PCSrc     (PCSrc),
     .setAddress(setAddress),
     .current_pc(current_pc)
 ); 
 
-memory instruction_memory0 (
+wire [31:0] instruction_address;
+
+assign instruction_address = program_mode
+                           ? program_address
+                           : current_pc;
+
+dffram #(
+    .ADDR_WIDTH(8), 
+    .CLEAR_ON_RESET(0)
+) instruction_memory0 (
     .clk            (clk),
     .reset          (reset),
-    .access_address (current_pc),
-    .read_enable    (1'b1),
-    .write_enable   (1'b0),
-    .write_data     (32'b0),
-    .read_data     (instruction_register)
+    .access_address (instruction_address),
+    .read_enable    (!program_mode),
+    .write_enable   (program_mode),
+    .write_data     (program_data),
+    .read_data      (instruction_register),
+    .clear_busy     ()
 );
 
 // --- Instruction Decode (ID) ---
@@ -104,7 +126,7 @@ assign WriteRegister = (Jump | Branch) ? 5'b11111 :
 
 register_file gpr0 (
     .clk          (clk),
-    .reset        (reset),
+    .reset        (cpu_reset),
     .read_reg1    (`rs),
     .read_reg2    (`rt),
     .write_reg    (WriteRegister),
@@ -163,14 +185,18 @@ assign BranchCondition = Branch & (zero ^ instruction_register[26]);
 //--- Memory Access (MEM) ---
 wire [31:0] MemReadData;
 
-memory data_memory0 (
+dffram #(
+    .ADDR_WIDTH(8),
+    .CLEAR_ON_RESET(1)
+) data_dffram0 (
     .clk            (clk),
     .reset          (reset),
     .access_address (alu_result),
     .read_enable    (MemtoReg),
-    .write_enable   (MemWrite),
+    .write_enable   (MemWrite && !program_mode),
     .write_data     (regB_data),
-    .read_data      (MemReadData)
+    .read_data      (MemReadData),
+    .clear_busy     (data_clear_busy)
 );                      
 
 
